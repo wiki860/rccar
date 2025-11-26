@@ -1,0 +1,390 @@
+<!DOCTYPE html >
+< htmllang  =" zh -TW " >
+<頭部>
+    < meta  charset =" UTF-8 " >
+    < meta  name =" viewport " content =" width=device-width, initial-scale=1.0 " >
+    <標題> Arduino專業照明</標題>
+    <!-- 載入 Tailwind CSS -->
+    < script  src = " https://cdn.tailwindcss.com " > </script>
+    < style >
+        /* 使用 Inter 字型 */
+        body { font-family :  'Inter' , sans-serif; background-color :  # f3f4f6 ; }
+        /* 自訂按鈕陰影效果 */
+        .控制按鈕{
+            transition : all 0.1 s ease;
+            box - shadow :  0  4px 6px  rgba ( 0 , 0 , 0 , 0.1 ) , 0 1px 3px rgba ( 0 , 0 , 0 , 0.08 ) ;           
+        }
+        .控制按鈕：啟動{
+            transform :  translateY ( 2px ) ;
+            box - shadow :  0  2px 4px  rgba ( 0 , 0 ,  0 , 0.1 ) ;   
+        }
+        /* 舵機/轉向鈕的樣式 */
+        .turn -btn {
+            背景顏色： # 3b82f6；/* 藍色 */
+        }
+        /* 速度按鈕的樣式 */
+        .速度按鈕{
+            背景顏色： # 10b981；/* 綠色 */
+        }
+        /* 驅動/方向按鈕的樣式 */
+        .drive -btn {
+            背景顏色： # f97316；/* 橘色 */
+        }
+        /* 驅動按鈕尺寸 */
+        .驅動控制按鈕{
+             寬度： 100像素；
+             高度： 100像素；
+        }
+        /* 轉向按鈕尺寸 */
+        .turn -control-btn {
+            寬度： 100像素；
+            高度： 60像素；
+        }
+        
+        /* --- 橫向畫面優化 CSS --- */
+        @media ( orientation : landscape) {
+            身體{
+                最小高度： 100 vh；
+                顯示方式： flex；
+                align-items : center;
+                justify-content : center;
+                padding :  1rem  0 ;
+            }
+            .主容器{
+                寬度： 95 %；
+                最大寬度： 800 px；/*限制橫向最大寬度*/
+                padding :  1rem ;
+            }
+             /* 調整主控區佈局以適應橫向 */
+            .控制佈局{
+                高度： 100 %；/* 裝載容器高度 */
+                justify-content ：空格環繞；
+            }
+        }
+    </style>
+</head>
+< body  class =" p-4 " >
+
+    < div  class =" main-container mx-auto bg-white rounded-xl shadow-2xl p-6 space-y-4 sm:space-y-6 " >
+        <!-- 標題與狀態區域 -->
+        < div  class =" info-area space-y-4 " >
+             < h1  class =" text-2xl sm:text-3xl font-bold text-center text-gray-800 border-b-2 pb-3 " >
+                Arduino 專業照明 (BLE)
+            </h1>
+
+            <!-- 連線控制區 -->
+            < div  class =" flex items-center justify-between bg-blue-50 p-3 rounded-lg border border-blue-200 " >
+                < button  id =" connect-button " class =" bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-150 " >
+                    連線藍牙
+                </按鈕>
+                < span  id =“ connection- status ” class =“ font - semibold text-gray-600 ” >狀態：未連線</span>
+            </div>
+
+            <!-- 類比輸出 / 連線日誌 -->
+            < div  class =" bg-gray-100 p-3 rounded-lg shadow-inner " >
+                < p  class =" text-base font-semibold text-gray-700 mb-1 " >指令傳送日誌：</ p >
+                < div  id =" status-display " class =" bg-white p-2 rounded-md text-xs text-gray-800 font-mono min-h-[30px] flex items-center " >
+                    等待指令...
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. 核心控制區 (使用 Flex 左右並排) -->
+        < section  class =" control-layout flex justify-between items-center py-4 relative " >
+            
+            <!-- 左側：驅動控制 (F/B) - 直向排列 -->
+            < div  class =" flex flex-col items-center space-y-4 " >
+                < h3  class =" text-lg font-medium text-gray-600 " >驅動程式（按住）</ h3 >
+                <!-- 前進F -->
+                <按鈕 id ="向前行駛"
+                        class =" control-button drive-btn text-white font-bold rounded-full drive-control-btn text-xl "
+                        data-command-press =" F "
+                        data-command-release =" S " >
+                    F
+                </按鈕>
+                <!-- 後退B -->
+                <按鈕 id ="向後行駛"
+                        class =" control-button drive-btn text-white font-bold rounded-full drive-control-btn text-xl "
+                        data-command-press =" B "
+                        data-command-release =" S " >
+                    B
+                </按鈕>
+            </div>
+            
+            <!-- 中央：停止緊急(S) - 縮小置中 -->
+            < div  class =" absolute inset-0 flex items-center justify-center pointer-events-none " >
+                <按鈕 id ="緊急停止"
+                        class =" control-button bg-red-600 text-white font-bold rounded-full w-20 h-20 text-lg shadow-xl pointer-events-auto "
+                        資料命令=" S " >
+                    停止
+                    （S）
+                </按鈕>
+            </div>
+
+
+            <!-- 右邊：速度與轉向控制 -->
+            < div  class =" flex flex-col items-center space-y-6 " >
+                
+                <!-- 速度設定 (L, M, H) - 橫向排列 -->
+                < section  class =" space-y-2 " >
+                    < h3  class =" text - lg font -medium text-gray-600 text-center " >速度</h3>
+                    < div  class =" flex space-x-3 " >
+                        < button  class =" control-button speed-btn text-white font-bold py-2 px-4 rounded-lg text-sm drive-control "
+                                資料命令=" L " >
+                            低速 (L)
+                        </按鈕>
+                        < button  class =" control-button speed-btn text-white font-bold py-2 px-4 rounded-lg text-sm drive-control "
+                                資料命令=" M " >
+                            中速 (M)
+                        </按鈕>
+                        < button  class =" control-button speed-btn text-white font-bold py-2 px-4 rounded-lg text-sm drive-control "
+                                資料指令=" H " >
+                            高速 (H)
+                        </按鈕>
+                    </div>
+                </section>
+
+                <!-- 轉向控制 (X/Y) - 橫向排列 -->
+                < section  class =" space-y-2 " >
+                    < h3  class =" text-lg font-medium text-gray-600 text-center " >轉向（抑制）</ h3 >
+                    < div  class =" flex space-x-3 " >
+                        <!-- 左轉 (X) -->
+                        <按鈕 id ="向左轉"
+                                class =" control-button turn-btn text-white font-bold rounded-xl text-lg turn-control-btn "
+                                data-command-press =" X "
+                                data-command-release =" Z " >
+                            左轉 (X)
+                        </按鈕>
+                        <!-- 右轉 (Y) -->
+                        <按鈕 id ="向右轉"
+                                class =" control-button turn-btn text-white font-bold rounded-xl text-lg turn-control-btn "
+                                data-command-press =" Y "
+                                data-command-release =" Z " >
+                            右轉 (Y)
+                        </按鈕>
+                    </div>
+                </section>
+            </div>
+        </section>
+        
+        < section  class =" pt-4 border-t-2 border-gray-200 hidden " >
+        </section>
+    </div>
+
+    <腳本>
+        // 藍牙 UUID 設定（重要：必須與您的 BLE 模組相符）
+        // 這裡使用 Nordic UART Service (NUS) 的範例
+        const  SERVICE_UUID  =  '6e400001-b5a3-f393-e0a9-e50e24dcca9e' ;  // 服務UUID
+        const  TX_CHARACTERISTIC_UUID  =  '6e400002-b5a3-f393-e0a9-e50e24dcca9e' ;  // 寫入特性 (Transmit) UUID
+        
+        let  txCharacteristic  =  null ;
+        let  isConnected  =  false ;
+
+        const  statusDisplay  =  document.getElementById ( 'status- display ' ) ;
+        const  connectionStatus  =  document.getElementById ( 'connection- status ' ) ;
+        const  connectButton  =  document.getElementById ( 'connect- button ' ) ;
+        
+        // 提取按鈕元素
+        const  driveControls  =  document.querySelectorAll ( ' . drive - control' ) ; 
+        const  driveForwardButton  =  document.getElementById ( 'drive - forward ' ) ;
+        const  driveBackwardButton  =  document.getElementById ( 'drive - backward ' ) ; 
+        const  turnLeftButton  =  document.getElementById ( ' turn-left ' ) ;
+        const  turnRightButton  =  document.getElementById ( 'turn- right ' ) ;
+        const  emergencyStopButton  =  document.getElementById ( ' emergency - stop' ) ; 
+
+        // ----------------------------------------------------
+        // 藍牙連線核心邏輯
+        // ----------------------------------------------------
+
+        connectButton.addEventListener ( ' click ' , connectBluetooth ) ; 
+
+        function  updateStatus ( message ,  isError  =  false )  {
+            console.log ( message ) ;
+            connectionStatus.textContent = `狀態: $ { message } ` ;  
+            connectionStatus.className = isError   
+                ? 'font-semibold text-red-600' 
+                ：已連接 
+                    ? 'font-semibold text-green-600' 
+                    : 'font-semibold text-gray-600' ;
+            連接按鈕。文字內容 = 已連線？'斷開連線' : '藍牙連線' ;
+        }
+
+        非同步 函數 connectBluetooth ( )  {
+            如果 （已連接） {
+                // 斷開連線邏輯
+                如果 ( txCharacteristic  &&  txCharacteristic . service . device . gatt . connected )  {
+                    txCharacteristic.service.device.gatt.disconnect ( ) ;
+                }
+                txCharacteristic  =  null ;
+                isConnected  =  false ;
+                updateStatus ( '已斷開連線' ) ;
+                返回;
+            }
+
+            嘗試 {
+                updateStatus ( '正在掃描...' ) ;
+                
+                // 1.請求裝置
+                const  device  =  await  navigator.bluetooth.requestDevice ( {
+                    過濾器：[ { 服務：[ SERVICE_UUID ]  } ] ，
+                    可選服務：[ SERVICE_UUID ]
+                } ) ;
+
+                // 註冊斷線事件
+                device.addEventListener ( ' gattserverdisconnected ' , onDisconnected ) ; 
+
+                updateStatus ( `連線中: ${ device . name } ...` ) ;
+
+                // 2.連線GATT伺服器
+                const  server  =  await  device.gatt.connect ( ) ;
+
+                // 3. 取得服務
+                const  service  =  await  server.getPrimaryService ( SERVICE_UUID ) ;
+
+                // 4.取得特性（Characteristic）
+                txCharacteristic  =  await  service.getCharacteristic ( TX_CHARACTERISTIC_UUID ) ;
+
+                isConnected  =  true ；
+                updateStatus ( `連線成功: ${裝置.姓名} ` ) ;
+                發送藍牙指令( 'S' ) ;  // 連線後發送先停止指令
+                發送藍牙指令( 'Z' ) ;  // 連線後確保舵機回中
+
+            }  catch  ( error )  {
+                isConnected  =  false ;
+                txCharacteristic  =  null ;
+                updateStatus ( `連線失敗: ${ error . message } ` ,  true ) ;
+            }
+        }
+
+        function  onDisconnected ( event )  {
+            isConnected  =  false ;
+            txCharacteristic  =  null ;
+            updateStatus ( `已斷線: ${ event . target . name } ` ) ;
+        }
+
+        // ----------------------------------------------------
+        // 指令發送邏輯
+        // ----------------------------------------------------
+
+        非同步 函數 sendBluetoothCommand ( command )  {
+            const  now  =  new  Date ( ) ;
+            const  timeString  =  ` $ { String ( now . getHours ( ) ) . padStart ( 2 ,  ' 0 ' ) } : $ { String ( now . getMinutes ( ) ) . padStart ( 2 ,  ' 0 ' ) } : $ { String ( now ) .​​​​  ` ;
+            
+            let  commandName  =  '' ;
+            // (指令名稱解析邏輯保持不變)
+            switch ( command )  {
+                case  'L' : commandName  =  '設定低速 (L)' ; 休息;
+                case  'M' : commandName  =  '設定中速(M)' ; 休息;
+                case  'H' : commandName  =  '設定高速 (H)' ; 休息;
+                case  'F' : commandName  =  '馬達前進 (F)' ; 休息;
+                case  'B' : commandName  =  '馬達後退(B)' ; 休息;
+                case  'S' : commandName  =  '馬達停止 (S)' ; 休息;
+                case  'X' : commandName  =  '舵機左轉 (X)' ; 休息;
+                case  'Y' : commandName  =  '舵機右轉 (Y)' ; 休息;
+                case  'Z' : commandName  =  '舵機回中 (Z)' ; 休息;
+                預設: commandName  =  `未知指令 ( ${ command } )` ;
+            }
+
+
+            如果 ( ! isConnected  ||  ! txCharacteristic )  {
+                狀態顯示。innerHTML  =  `<span class="text-red-600">[ ${ timeString } ]</span> <b>連線錯誤</b>：請先連線藍牙裝置。 ` ;
+                返回;
+            }
+
+            嘗試 {
+                // 將字符串指令轉換為 Uint8Array (資料格式)
+                const  data  =  new  TextEncoder ( ) . encode ( command ) ;
+
+                // 寫入特性（Characteristic）
+                await  txCharacteristic.writeValue ( data ) ;
+
+                // 更新傳送日誌
+                狀態顯示。innerHTML  =  `<span class="text-blue-600">[ ${ timeString } ]</span> 成功發送: <b> ${ command } </b> ( ${ commandName } )` ;
+                console.log ( ` [ BLE Send] 指令: ${ command } ` ) ;
+
+            }  catch  ( error )  {
+                狀態顯示。innerHTML  =  `<span class="text-red-600">[ ${ timeString } ]</span> 傳送失敗：${ error .訊息} ` ;
+                console.error ( ` BLE寫入錯誤：$ { error.message } ` ) ;
+                // 如果是斷線錯誤，更新連線狀態
+                如果 （錯誤訊息包含「已斷線」）{​ 
+                    onDisconnected ( {  target : {  name : 'Device'  }  } ) ;
+                }
+            }
+        }
+
+        // ----------------------------------------------------
+        // UI 事件處理邏輯（保持不變）
+        // ----------------------------------------------------
+
+        // 1. 為標準控制按鈕新增Click事件(速度、S)
+        driveControls.forEach ( button = > {  
+            button.addEventListener ( ' click' , ( event ) = > {   
+                const  command  =  event.currentTarget.getAttribute ( ' data - command ' ) ;
+                如果 （命令） {
+                    發送藍牙命令（命令）；
+                }
+            } ) ;
+        } ) ;
+
+        //獨立為中央的緊急停止按鈕新增點擊事件
+        emergencyStopButton.addEventListener ( 'click ' , ( event ) = > {   
+            const  command  =  event.currentTarget.getAttribute ( ' data - command ' ) ;
+            如果 （命令） {
+                發送藍牙命令（命令）；
+            }
+        } ) ;
+
+
+        // 2. 設定按住/放開（按下/釋放）邏輯
+        function  setupPressAndHoldButton ( button )  {
+            const  pressCommand  =  button.getAttribute ( 'data - command-press ' ) ;
+            const  releaseCommand  =  button.getAttribute ( ' data -command-release ' ) ;
+            let  isPressed  =  false ;
+
+            // 處理按下事件（鼠標按下或觸摸開始）
+            const  pressHandler  =  ( )  =>  {
+                如果 （! isPressed ） {
+                    發送藍牙命令（按命令）；
+                    isPressed  =  true ；
+                }
+            } ；
+            
+            // 處理釋放事件（鼠標放開或觸摸結束）
+            const  releaseHandler  =  ( )  =>  {
+                如果 （按下） {
+                    發送藍牙命令（釋放命令）；
+                    isPressed  =  false ;
+                }
+            } ；
+
+            // 桌面/滑鼠事件
+            button.addEventListener ( ' mousedown ' , pressHandler ) ; 
+            button.addEventListener ( ' mouseup ' , releaseHandler ) ; 
+            // 當鼠標在按住時移開按鈕，也視為釋放，避免卡住
+            按鈕。addEventListener ( 'mouseleave' ,  releaseHandler ) ; 
+
+            // 移動/觸摸事件
+            button.addEventListener ( ' touchstart' , ( e ) = > {   
+                e.preventDefault ( ) ; 
+                pressHandler ( ) ;
+            } ,  {  passive : false  } ) ;
+            
+            button.addEventListener ( ' touchend' , ( e ) = > {   
+                e.preventDefault ( ) ; 
+                releaseHandler ( ) ;
+            } ) ;
+        }
+
+        // 將按下/釋放邏輯套用於前進、後退和轉向按鈕
+        setupPressAndHoldButton ( driveForwardButton ) ;
+        setupPressAndHoldButton ( driveBackwardButton ) ; 
+        setupPressAndHoldButton (轉左按鈕) ;
+        setupPressAndHoldButton (轉右按鈕) ;
+
+        // 設定初始狀態
+        updateStatus ( '未連線' ) ;
+
+    </script>
+
+</body>
+</html>
